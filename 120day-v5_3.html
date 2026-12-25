@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>120 Day Reset v5.3</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #22c55e;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+      line-height: 1.6;
+    }
+    .container { max-width: 820px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; font-size: 1.6rem; }
+    .sub { color: var(--muted); margin-bottom: 20px; font-size: 0.95rem; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(148,163,184,0.15);
+    }
+    .item:last-child { border-bottom: none; }
+    .tag {
+      margin-right: auto;
+      font-size: 0.78rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(34,197,94,0.15);
+      color: #86efac;
+    }
+    input, button {
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+      font-size: 0.95rem;
+    }
+    input {
+      background: #0f172a;
+      color: var(--text);
+      width: 140px;
+    }
+    button {
+      background: var(--accent);
+      color: #052e16;
+      font-weight: 700;
+      cursor: pointer;
+      border: none;
+    }
+    button.secondary {
+      background: #334155;
+      color: #f8fafc;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
+    .muted { color: var(--muted); font-size: 0.9rem; }
+    .meal-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(148,163,184,0.12);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>خطة أول 24 ساعة بعد الانتكاسة — v5.3</h1>
+    <div class="sub">نسخة Redmi Pad SE — حفظ محلي + تجميع وجبات اليوم</div>
+
+    <div class="card">
+      <h3>البنود المحدّثة</h3>
+      <div id="checklist"></div>
+      <div class="row">
+        <button onclick="resetChecks()">إعادة ضبط القائمة</button>
+        <span class="muted" id="progressText"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>الهدف اليومي والمشي</h3>
+      <div class="row">
+        <label>الهدف (سعرة): <input type="number" id="targetInput" value="2500" min="0" step="50" /></label>
+        <label>دقائق المشي: <input type="number" id="walkInput" value="60" min="0" step="5" /></label>
+        <button onclick="saveStats()">حفظ</button>
+      </div>
+      <p class="muted" id="statsSummary"></p>
+    </div>
+
+    <div class="card">
+      <h3>تجميع وجبات اليوم</h3>
+      <div class="row">
+        <button class="secondary" onclick="addPreset('دجاج مشوي (250غ)', 415)">+ دجاج مشوي 250غ</button>
+        <button class="secondary" onclick="addPreset('تمن (300غ)', 390)">+ تمن 300غ</button>
+        <button class="secondary" onclick="addPreset('إندومي (حصة)', 380)">+ إندومي</button>
+      </div>
+      <div class="row">
+        <input type="text" id="mealName" placeholder="اسم الوجبة" style="width:180px;" />
+        <input type="number" id="mealKcal" placeholder="السعرات" min="0" step="10" />
+        <button onclick="addCustomMeal()">إضافة</button>
+        <button class="secondary" onclick="clearMeals()">تفريغ الوجبات</button>
+      </div>
+      <div id="mealsList" style="margin-top:12px;"></div>
+      <p class="muted" id="mealsTotal"></p>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "reset_120_v5_3_state";
+    const defaultItems = [
+      { id: "1", label: "إغلاق الحسابات أو القنوات المحفزة", category: "البيئة", checked: true },
+      { id: "2", label: "إخراج الهاتف من السرير عند النوم", category: "البيئة", checked: false },
+      { id: "3", label: "مشي سريع لمدة 30 إلى 60 دقيقة", category: "الجسم", checked: true },
+      { id: "4", label: "كتابة المحفز الأساسي في التطبيق", category: "الذهن", checked: true },
+      { id: "5", label: "تفعيل قفل الجهاز عند تجاوز حد معين من الساعات", category: "البيئة", checked: false }
+    ];
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return { items: defaultItems, target: 2500, walk: 60, meals: [] };
+        return JSON.parse(raw);
+      } catch {
+        return { items: defaultItems, target: 2500, walk: 60, meals: [] };
+      }
+    }
+
+    let state = loadState();
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      render();
+    }
+
+    function toggleItem(id) {
+      state.items = state.items.map(it => it.id === id ? { ...it, checked: !it.checked } : it);
+      saveState();
+    }
+
+    function resetChecks() {
+      state.items = defaultItems.map(it => ({ ...it }));
+      saveState();
+    }
+
+    function saveStats() {
+      state.target = Number(document.getElementById("targetInput").value || 0);
+      state.walk = Number(document.getElementById("walkInput").value || 0);
+      saveState();
+    }
+
+    function addPreset(name, kcal) {
+      state.meals.push({ id: Date.now() + Math.random(), name, kcal });
+      saveState();
+    }
+
+    function addCustomMeal() {
+      const name = document.getElementById("mealName").value.trim();
+      const kcal = Number(document.getElementById("mealKcal").value || 0);
+      if (!name || kcal <= 0) return;
+      state.meals.push({ id: Date.now(), name, kcal });
+      document.getElementById("mealName").value = "";
+      document.getElementById("mealKcal").value = "";
+      saveState();
+    }
+
+    function removeMeal(id) {
+      state.meals = state.meals.filter(m => m.id !== id);
+      saveState();
+    }
+
+    function clearMeals() {
+      state.meals = [];
+      saveState();
+    }
+
+    function render() {
+      const box = document.getElementById("checklist");
+      box.innerHTML = "";
+      state.items.forEach(it => {
+        const div = document.createElement("div");
+        div.className = "item";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = it.checked;
+        cb.style.width = "auto";
+        cb.onchange = () => toggleItem(it.id);
+        const span = document.createElement("span");
+        span.textContent = it.label;
+        const tag = document.createElement("span");
+        tag.className = "tag";
+        tag.textContent = it.category;
+        div.append(cb, span, tag);
+        box.appendChild(div);
+      });
+
+      const done = state.items.filter(i => i.checked).length;
+      document.getElementById("progressText").textContent = `المنجز: ${done} من ${state.items.length}`;
+      document.getElementById("targetInput").value = state.target;
+      document.getElementById("walkInput").value = state.walk;
+      document.getElementById("statsSummary").textContent =
+        `الهدف الحالي: ${state.target} سعرة مع ${state.walk} دقيقة مشي يومياً.`;
+
+      const mealsBox = document.getElementById("mealsList");
+      mealsBox.innerHTML = "";
+      let totalKcal = 0;
+      state.meals.forEach(m => {
+        totalKcal += Number(m.kcal || 0);
+        const row = document.createElement("div");
+        row.className = "meal-row";
+        row.innerHTML = `<span>${m.name} — <strong>${m.kcal} سعرة</strong></span>`;
+        const btn = document.createElement("button");
+        btn.className = "secondary";
+        btn.textContent = "حذف";
+        btn.style.padding = "6px 10px";
+        btn.onclick = () => removeMeal(m.id);
+        row.appendChild(btn);
+        mealsBox.appendChild(row);
+      });
+
+      const diff = state.target - totalKcal;
+      document.getElementById("mealsTotal").textContent =
+        `مجموع اليوم: ${totalKcal} سعرة | المتبقي من الهدف: ${diff} سعرة`;
+    }
+
+    render();
+  </script>
+</body>
+</html>
